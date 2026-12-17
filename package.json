@@ -1,13 +1,14 @@
 {
   "name": "dsh-whale-widget",
   "version": "0.4.3",
-  "description": "DSH Web 界面右下角的 DeepSeek 余额小鲸鱼挂件:余额/今日已用/峰谷定价、自定义泡泡点击序列(文本/余额/今日/峰谷/图片/随机语句与并列加权选择)、逐行样式与字体、悬浮快捷编辑、音效与每轮消耗、自定义角色/动图/音效、吸附与翻转自定义",
+  "description": "DSH 大肥鱼挂件（OpenCode Go 预设 fork，基于 MeteorNOX/DeepSeek-Balance-Whale-Widget 0.4.3）：右下角默认显示 OpenCode Go 的 5h / 周 / 月剩余额度；其余功能与上游一致",
   "keywords": [
     "dsh",
     "dsh-plugin",
     "deepseek-harness",
     "balance",
-    "widget"
+    "widget",
+    "opencode-go"
   ],
   "type": "module",
   "main": "lib/index.js",
@@ -15,6 +16,9 @@
   "files": [
     "lib",
     "assets",
+    "presets",
+    "scripts",
+    "docs",
     "icon.png",
     "cordis.patch.yml",
     "README.md",
@@ -22,12 +26,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget.git"
+    "url": "git+https://github.com/feudal1/dsh-whale-opencode-go.git"
   },
   "bugs": {
-    "url": "https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues"
+    "url": "https://github.com/feudal1/dsh-whale-opencode-go/issues"
   },
-  "homepage": "https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget#readme",
+  "homepage": "https://github.com/feudal1/dsh-whale-opencode-go#readme",
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

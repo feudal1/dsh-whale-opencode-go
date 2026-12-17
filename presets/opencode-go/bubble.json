@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "items": [
+    {
+      "kind": "custom",
+      "modules": [
+        {
+          "type": "text",
+          "text": "OpenCode Go",
+          "size": 8,
+          "bold": true,
+          "rgb": "",
+          "ul": false,
+          "italic": false,
+          "color": ""
+        },
+        {
+          "type": "plan",
+          "modelId": "opencode_go",
+          "size": 8,
+          "tpl": "剩余 {plan_left}",
+          "planWin": "all",
+          "rgb": "indigo",
+          "color": "",
+          "bold": true
+        }
+      ]
+    }
+  ],
+  "lib": [],
+  "tapAdvance": false
+}

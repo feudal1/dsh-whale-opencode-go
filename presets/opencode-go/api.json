@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "id": "opencode_go",
+      "name": "OpenCode Go",
+      "provider": "opencode_go",
+      "currency": "USD",
+      "keyRef": "OPENCODE_GO_API_KEY"
+    }
+  ],
+  "usage": {}
+}

@@ -1,4 +1,38 @@
-# DSH 小鲸鱼记账挂件（DeepSeek Balance Whale Widget）
+# DSH 小鲸鱼记账挂件（DeepSeek Balance Whale Widget）· OpenCode Go 预设 fork
+
+> **fork 自 [MeteorNOX/DeepSeek-Balance-Whale-Widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)（基于上游 v0.4.3）**。相对上游，这个 fork 只改了两件事：
+> - 全新安装（还没有 `.dshw-api.json` / `.dshw-bubble.json`）时自动写入 **OpenCode Go** 模型和首次点击气泡，右下角鲸鱼娘点一下显示 5h / 周 / 月剩余百分比；
+> - OpenCode Go 的 Key 在 DSH 凭据里同时认 `OPENCODE_GO_API_KEY` 和 `OPENCODE_API_KEY`，两者任一即可。
+>
+> 其余功能、素材、许可与致谢均来自上游；本 fork 没有发布 npm 包（npm 的 `dsh-whale-widget` 仍是上游原版）。
+
+![OpenCode Go 剩余额度气泡](docs/opencode-go.png)
+
+## OpenCode Go 版安装（本 fork）
+
+适用于 DSH Web（`dsh web`）。装过上游 `dsh-whale-widget` 的，先移除同名原版：
+
+```powershell
+dsh plugin --profile web remove dsh-whale-widget
+dsh plugin --profile web add github:feudal1/dsh-whale-opencode-go
+```
+
+装完重启 `dsh web`，刷新页面。右下角会有一只鲸鱼娘，点一下泡泡显示 **OpenCode Go：剩余 5h xx% · 周 xx% · 月 xx%**。
+
+- **Key**：只要 DSH 凭据里有 `OPENCODE_GO_API_KEY` 或 `OPENCODE_API_KEY`，本 fork 会自动复用（两者都认）。没有的话在插件面板里「模型 → OpenCode Go → 密钥 / 接口」填写，或在 DSH 里配置好 OpenCode Go provider。
+- **首次启动**：没有任何旧的 `.dshw-api.json` / `.dshw-bubble.json` 时，会自动写入 `~/.dsh/.dshw-api.json`（OpenCode Go 模型）和 `~/.dsh/.dshw-bubble.json`（剩余额度气泡）。
+- **已有旧配置**：不会被覆盖。想给旧安装也套上 OpenCode Go 预设，在仓库目录运行：
+  ```powershell
+  node scripts/apply-opencode-go-preset.mjs
+  ```
+  它会保留已有模型并追加 OpenCode Go，把旧气泡备份为 `.bak-<时间>` 后替换。`--keep-bubble` 只追加模型不动气泡，`--dry-run` 只预览。
+- 数据目录默认 `%USERPROFILE%\.dsh`，可用环境变量 `DSH_HOME` 覆盖。两个 JSON 改完刷新页面即可；改插件 `lib/index.js` 才需要重启 `dsh web`。
+- 若 DSH Web 挂在反向代理/局域网地址后面，从非本机地址点菜单保存报 403：给 `dsh web` 进程设 `DSHW_ADMIN_HOSTS`（例如 `192.168.1.230:3080`）。在 `127.0.0.1` 本机打开不用设。
+- 官方桌面端（Electron）请按下方上游说明走「桌面客户端 / plugin_manager」安装，安装规格用 `github:feudal1/dsh-whale-opencode-go`（不要用 `--profile web`）。
+
+> 没有同时安装 npm 的 `dsh-whale-widget`（上游）与本 fork —— 同包名会冲突。本 fork 基于上游 v0.4.3；上游后续版本不会自动合并进来。DSH 插件页里的“更新”可能装成上游原版，升级请以本 fork 的 GitHub 安装为准（或自行合并上游）。
+
+---
 
 ![DSH 小鲸鱼记账挂件](assets/DSH2.png)
 
@@ -13,7 +47,7 @@ DeepSeek Harness（DSH）Web 界面右下角的常驻挂件：小鲸鱼气泡图
 
 | 你要挂在哪 | 用哪条分支 | 安装方式 |
 |---|---|---|
-| **DSH Web 界面右下角**（就是这个 README 描述的插件） | `main`（默认分支） | `dsh plugin --profile web add dsh-whale-widget`（推荐，装 npm 已发布版）；也可以从本仓库装 `dsh plugin --profile web add github:MeteorNOX/DeepSeek-Balance-Whale-Widget`，但那样装的是 **main 当前状态、不跟随已发布版本** |
+| **DSH Web 界面右下角**（本 fork，默认显示 OpenCode Go） | `main`（默认分支） | 先移除上游同名包（若装过），再装本 fork：`dsh plugin --profile web add github:feudal1/dsh-whale-opencode-go`；npm 的 `dsh-whale-widget` 是上游原版 |
 | **官方桌面客户端（Electron）右下角** | `main`（同一个包） | ⚠️ **不能用** `--profile web`（桌面端读的是 `desktop` profile，CLI 也拒绝 `--profile desktop`）—— 在桌面端会话里**让 DSH 自己装**，见下方「官方桌面端（Electron 客户端）请先看这一节」 |
 | **Codex 桌面应用**（跟随 Codex 窗口、无独立网页） | ⚠️ **已迁出本仓库** | [新仓库](https://github.com/Yang-huai406/Codex-Whale-Public) · [最新版下载](https://github.com/Yang-huai406/Codex-Whale-Public/releases/latest) · **已安装用户无需重装**<br>**Codex 版迁移公告**：本次迁移保留了**开发历史、历代版本与作者贡献**，并清理了旧图片中的非必要元数据（贡献者致谢见文末「致谢」）。后续更新、问题反馈与版本发布都在新仓库；反馈问题时请注明**版本、系统和复现步骤**，勿上传密钥、完整配置或未脱敏日志。 |
 
@@ -223,7 +257,7 @@ dsh plugin --profile web add link:D:\Plugins\dsh-whale-widget
 无需本地克隆，一条命令安装：
 
 ```powershell
-dsh plugin --profile web add github:MeteorNOX/DeepSeek-Balance-Whale-Widget
+dsh plugin --profile web add github:feudal1/dsh-whale-opencode-go
 ```
 
 说明：
@@ -231,7 +265,7 @@ dsh plugin --profile web add github:MeteorNOX/DeepSeek-Balance-Whale-Widget
 - 装完后插件会出现在 DSH 的**插件管理页面**里，之后可以直接在页面里更新，无需再手动执行命令
 - 网络环境需要代理时，先设置代理环境变量再执行：
   ```powershell
-  $env:http_proxy="http://<ip>:<port>"; $env:https_proxy="http://<ip>:<port>"; $env:all_proxy="socks5://<ip>:<port>"; dsh plugin --profile web add github:MeteorNOX/DeepSeek-Balance-Whale-Widget
+  $env:http_proxy="http://<ip>:<port>"; $env:https_proxy="http://<ip>:<port>"; $env:all_proxy="socks5://<ip>:<port>"; dsh plugin --profile web add github:feudal1/dsh-whale-opencode-go
   ```
 - 安装完成后重启 `dsh web`，再 F5 刷新浏览器
 
@@ -254,7 +288,7 @@ dsh plugin --profile web add link:.
 - 安装完成后重启 `dsh web`，再 F5 刷新浏览器
 - **移动了源码目录**后必须重新执行一次 `add link:<新路径>`；若提示冲突，先 `dsh plugin --profile web remove dsh-whale-widget` 再 add
 
-### 方式 D：发布到 npm 后安装
+### 方式 D：发布到 npm 后安装（上游 npm 版；本 fork 未发布 npm）
 
 ```powershell
 dsh plugin --profile web add dsh-whale-widget
@@ -263,8 +297,8 @@ dsh plugin --profile web add dsh-whale-widget
 ### 给 AI 的安装说明（Web 使用；桌面端使用上面的 `plugin_manager` 提示）
 
 ```
-请帮我安装插件 dsh-whale-widget。可能的来源有两种：GitHub 仓库
-MeteorNOX/DeepSeek-Balance-Whale-Widget，或者我本地已经有这个插件的「完整资源包」。
+请帮我安装插件 dsh-whale-widget（OpenCode Go 预设 fork）。可能的来源有两种：GitHub 仓库
+feudal1/dsh-whale-opencode-go，或者我本地已经有这个插件的「完整资源包」。
 
 先确认运行形态：如果当前是官方桌面客户端，请使用宿主内置 plugin_manager，
 不要执行下面的 Web 命令，也不要自行构造认证/RPC或修改 desktop profile。
@@ -275,7 +309,7 @@ MeteorNOX/DeepSeek-Balance-Whale-Widget，或者我本地已经有这个插件�
 2. 在 Web profile 安装（按我实际拿到的来源任选一种）：
 
    【来源一：从 GitHub 安装】
-     dsh plugin --profile web add github:MeteorNOX/DeepSeek-Balance-Whale-Widget
+     dsh plugin --profile web add github:feudal1/dsh-whale-opencode-go
    或从本地 git 仓库链接安装：
      dsh plugin --profile web add link:<仓库绝对路径>
    （注意：仓库根目录就是插件包，不要写成 link:.\dsh-whale-widget 这种带子目录的路径）
