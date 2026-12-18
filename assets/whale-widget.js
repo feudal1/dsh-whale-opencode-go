@@ -2224,6 +2224,23 @@ resOpenBtn.addEventListener('click', function (e) { e.stopPropagation(); openRes
 rowRes.appendChild(menuLabel('资源管理'))
 rowRes.appendChild(resOpenBtn)
 menuBox.appendChild(rowRes)
+// —— 局域网剪贴板入口：与桌面桌宠共用聊天服务的 /api/clipboard 历史 ——
+var rowLanClip = menuRow()
+var lanClipOpenBtn = document.createElement('button')
+lanClipOpenBtn.type = 'button'
+lanClipOpenBtn.className = 'dshwv-usage-more'
+lanClipOpenBtn.style.flex = '1'
+lanClipOpenBtn.style.margin = '0'
+lanClipOpenBtn.textContent = '打开'
+lanClipOpenBtn.title = '局域网剪贴板：电脑桌宠、DSH 与局域网设备共用一份历史'
+lanClipOpenBtn.addEventListener('click', function (e) {
+  e.stopPropagation()
+  closeMenu()
+  openLanClipPanel()
+})
+rowLanClip.appendChild(menuLabel('剪贴板'))
+rowLanClip.appendChild(lanClipOpenBtn)
+menuBox.appendChild(rowLanClip)
 // —— 用量记录:底部固定动作行由「用量记录 / ‹ 返回」共用(见下方 nav 行) ——
 
 // ===== 用量记录(主菜单内的子界面,不跳新页面)+ “更多消费记录”窗口 =====
@@ -22313,6 +22330,470 @@ function pollLastTurn() {
       .catch(function () {})
   } catch (err) {}
 }
+// ===== 局域网剪贴板（与桌宠共用 ts-assistant chat-proxy 8787 的 /api/clipboard）=====
+// 页面直接用 location.hostname + :8787 访问同一台电脑上的服务：
+// 本机 127.0.0.1 可用，局域网/手机打开 DSH 时自动走 LAN IP，历史跨设备共享。
+var LANCLIP_PORT = 8787
+var lanClipEl = null
+var lanClipListEl = null
+var lanClipHintEl = null
+var lanClipInputEl = null
+var lanClipSendBtn = null
+var lanClipTimer = null
+var lanClipOpen = false
+var lanClipItems = []
+var lanClipSendBusy = false
+
+function lanClipApiBase() {
+  try {
+    if (window.__DSH_LAN_CLIPBOARD_BASE__) {
+      return String(window.__DSH_LAN_CLIPBOARD_BASE__).replace(/\/+$/, '')
+    }
+    return window.location.protocol + '//' + window.location.hostname + ':' + LANCLIP_PORT
+  } catch (err) {
+    return 'http://127.0.0.1:' + LANCLIP_PORT
+  }
+}
+
+function lanClipRequest(path, opts) {
+  var options = opts || {}
+  if (!options.cache) options.cache = 'no-store'
+  return fetch(lanClipApiBase() + path, options).then(function (res) {
+    return res
+      .json()
+      .catch(function () {
+        return {}
+      })
+      .then(function (data) {
+        if (!res.ok || (data && data.ok === false)) {
+          throw new Error((data && data.error) || 'HTTP ' + res.status)
+        }
+        return data || {}
+      })
+  })
+}
+
+function lanClipEnsureStyle() {
+  if (document.getElementById('dshwv-lanclip-style')) return
+  var st = document.createElement('style')
+  st.id = 'dshwv-lanclip-style'
+  st.textContent = [
+    '.dshwv-lanclip{position:fixed;z-index:26030;display:none;flex-direction:column;width:min(340px,calc(100vw - 16px));max-height:min(70vh,460px);box-sizing:border-box;background:rgba(255,255,255,.97);border:1px solid rgba(32,49,112,.35);border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.28);color:#203170;font-family:"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;overflow:hidden}',
+    '.dshwv-lanclip.dshwv-lanclip-open{display:flex}',
+    '.dshwv-lanclip-head{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid rgba(32,49,112,.14);flex:0 0 auto}',
+    '.dshwv-lanclip-title{flex:1;min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.dshwv-lanclip-head button{appearance:none;border:1px solid rgba(32,49,112,.25);background:#fff;color:#203170;border-radius:6px;padding:2px 7px;font-size:11px;cursor:pointer;white-space:nowrap}',
+    '.dshwv-lanclip-head button:hover{background:rgba(32,49,112,.08)}',
+    '.dshwv-lanclip-send{display:flex;gap:6px;padding:7px 10px;border-bottom:1px solid rgba(32,49,112,.14);flex:0 0 auto}',
+    '.dshwv-lanclip-send textarea{flex:1;min-width:0;height:44px;resize:none;box-sizing:border-box;border:1px solid rgba(32,49,112,.28);border-radius:8px;padding:5px 7px;font:inherit;font-size:12px;color:#1f2b4d;outline:none}',
+    '.dshwv-lanclip-send button{appearance:none;border:0;border-radius:8px;background:#2c61c9;color:#fff;font:inherit;font-size:12px;padding:0 10px;cursor:pointer;white-space:nowrap}',
+    '.dshwv-lanclip-send button:disabled{opacity:.55;cursor:default}',
+    '.dshwv-lanclip-hint{padding:4px 10px 0;font-size:11px;color:#b45309;overflow-wrap:anywhere;flex:0 0 auto}',
+    '.dshwv-lanclip-list{flex:1 1 auto;min-height:0;overflow-y:auto;padding:6px 8px 8px;display:flex;flex-direction:column;gap:4px}',
+    '.dshwv-lanclip-row{display:flex;gap:4px;flex:0 0 auto;min-height:30px}',
+    '.dshwv-lanclip-main{appearance:none;flex:1;min-width:0;border:1px solid rgba(32,49,112,.18);background:rgba(32,49,112,.04);border-radius:7px;padding:4px 7px;text-align:left;font:inherit;font-size:12px;line-height:1.35;color:#1f2b4d;cursor:pointer;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;word-break:break-word}',
+    '.dshwv-lanclip-main:hover{background:rgba(44,97,201,.12);border-color:rgba(44,97,201,.4)}',
+    '.dshwv-lanclip-copy{appearance:none;flex:0 0 auto;border:1px solid rgba(32,49,112,.22);background:#fff;border-radius:7px;padding:0 8px;font:inherit;font-size:11px;color:#203170;cursor:pointer;white-space:nowrap}',
+    '.dshwv-lanclip-copy:hover{background:rgba(32,49,112,.08)}',
+    '.dshwv-lanclip-main:disabled,.dshwv-lanclip-copy:disabled{opacity:.5;cursor:default}',
+    '.dshwv-lanclip-empty{padding:14px 8px;text-align:center;color:#6b7694;font-size:12px;line-height:1.5}',
+  ].join('')
+  ;(document.head || document.documentElement).appendChild(st)
+}
+
+function lanClipSetHint(text) {
+  if (!lanClipHintEl) return
+  lanClipHintEl.textContent = text || ''
+  lanClipHintEl.style.display = text ? '' : 'none'
+}
+
+function lanClipRender() {
+  var list = lanClipListEl
+  if (!list) return
+  while (list.firstChild) list.removeChild(list.firstChild)
+  if (!lanClipItems.length) {
+    var empty = document.createElement('div')
+    empty.className = 'dshwv-lanclip-empty'
+    empty.textContent = '还没有文字。电脑上复制，或在上面输入后点「发送」，就会出现在这里。'
+    list.appendChild(empty)
+    return
+  }
+  for (var i = 0; i < lanClipItems.length; i++) {
+    ;(function (item) {
+      var row = document.createElement('div')
+      row.className = 'dshwv-lanclip-row'
+      var main = document.createElement('button')
+      main.type = 'button'
+      main.className = 'dshwv-lanclip-main'
+      main.textContent = item.preview || '（空白文字）'
+      main.title = (item.chars || 0) + ' 字 · 点一下贴到 DSH 输入框'
+      main.addEventListener('click', function (e) {
+        e.stopPropagation()
+        lanClipPasteItem(item)
+      })
+      var copy = document.createElement('button')
+      copy.type = 'button'
+      copy.className = 'dshwv-lanclip-copy'
+      copy.textContent = '复制'
+      copy.title = '复制到本设备剪贴板'
+      copy.addEventListener('click', function (e) {
+        e.stopPropagation()
+        lanClipCopyItem(item)
+      })
+      row.appendChild(main)
+      row.appendChild(copy)
+      list.appendChild(row)
+    })(lanClipItems[i])
+  }
+}
+
+function lanClipLoad() {
+  return lanClipRequest('/api/clipboard/history')
+    .then(function (data) {
+      lanClipItems = Array.isArray(data.items) ? data.items : []
+      lanClipRender()
+      if (lanClipHintEl && /没连上|失败/.test(lanClipHintEl.textContent || '')) lanClipSetHint('')
+    })
+    .catch(function (err) {
+      lanClipSetHint(
+        '局域网剪贴板服务没连上（' + lanClipApiBase() + '）：' + (err && err.message ? err.message : err),
+      )
+      if (!lanClipItems.length) lanClipRender()
+    })
+}
+
+function lanClipEnsurePanel() {
+  if (lanClipEl) return lanClipEl
+  lanClipEnsureStyle()
+  var p = document.createElement('div')
+  p.className = 'dshwv-lanclip'
+  p.setAttribute('role', 'dialog')
+  p.setAttribute('aria-label', '局域网剪贴板')
+
+  var head = document.createElement('div')
+  head.className = 'dshwv-lanclip-head'
+  var title = document.createElement('span')
+  title.className = 'dshwv-lanclip-title'
+  title.textContent = '局域网剪贴板'
+  title.title = '电脑桌宠、DSH 与局域网设备共用'
+  var clearBtn = document.createElement('button')
+  clearBtn.type = 'button'
+  clearBtn.textContent = '清空'
+  clearBtn.title = '清空局域网剪贴板历史（各设备共用，不动系统剪贴板）'
+  clearBtn.addEventListener('click', function (e) {
+    e.stopPropagation()
+    lanClipClear()
+  })
+  var closeBtn = document.createElement('button')
+  closeBtn.type = 'button'
+  closeBtn.textContent = '×'
+  closeBtn.title = '关闭'
+  closeBtn.addEventListener('click', function (e) {
+    e.stopPropagation()
+    closeLanClipPanel()
+  })
+  head.appendChild(title)
+  head.appendChild(clearBtn)
+  head.appendChild(closeBtn)
+  p.appendChild(head)
+
+  var send = document.createElement('div')
+  send.className = 'dshwv-lanclip-send'
+  var ta = document.createElement('textarea')
+  ta.placeholder = '粘贴文字，发送到电脑剪贴板（局域网）'
+  ta.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault()
+      lanClipSendManual()
+    }
+  })
+  var sendBtn = document.createElement('button')
+  sendBtn.type = 'button'
+  sendBtn.textContent = '发送'
+  sendBtn.title = '记到局域网剪贴板，并写入电脑系统剪贴板'
+  sendBtn.addEventListener('click', function (e) {
+    e.stopPropagation()
+    lanClipSendManual()
+  })
+  send.appendChild(ta)
+  send.appendChild(sendBtn)
+  p.appendChild(send)
+
+  var hint = document.createElement('div')
+  hint.className = 'dshwv-lanclip-hint'
+  hint.style.display = 'none'
+  p.appendChild(hint)
+
+  var list = document.createElement('div')
+  list.className = 'dshwv-lanclip-list'
+  p.appendChild(list)
+
+  p.addEventListener('pointerdown', function (e) {
+    e.stopPropagation()
+  })
+  p.addEventListener('click', function (e) {
+    e.stopPropagation()
+  })
+
+  dshwBodyAppend(p)
+  lanClipEl = p
+  lanClipListEl = list
+  lanClipHintEl = hint
+  lanClipInputEl = ta
+  lanClipSendBtn = sendBtn
+  return p
+}
+
+function lanClipPosition() {
+  try {
+    var p = lanClipEnsurePanel()
+    var r = root.getBoundingClientRect()
+    var vp = viewport()
+    var w = Math.min(340, Math.max(220, vp.w - 16))
+    p.style.width = w + 'px'
+    var onLeft = r.left + r.width / 2 < vp.w / 2
+    if (onLeft) {
+      p.style.left = Math.max(8, Math.min(r.left, vp.w - w - 8)) + 'px'
+      p.style.right = 'auto'
+    } else {
+      p.style.right = Math.max(8, Math.min(vp.w - r.right, vp.w - w - 8)) + 'px'
+      p.style.left = 'auto'
+    }
+    var bottomGap = Math.max(8, vp.h - r.top + 8)
+    p.style.bottom = bottomGap + 'px'
+    p.style.maxHeight = Math.max(220, Math.min(460, vp.h - bottomGap - 12)) + 'px'
+  } catch (err) {}
+}
+
+function openLanClipPanel() {
+  lanClipEnsurePanel()
+  lanClipPosition()
+  lanClipOpen = true
+  lanClipEl.classList.add('dshwv-lanclip-open')
+  lanClipSetHint('')
+  lanClipLoad()
+  if (lanClipTimer) clearInterval(lanClipTimer)
+  lanClipTimer = setInterval(function () {
+    if (!lanClipOpen || document.hidden) return
+    lanClipLoad()
+  }, 1500)
+}
+
+function closeLanClipPanel() {
+  lanClipOpen = false
+  if (lanClipTimer) {
+    clearInterval(lanClipTimer)
+    lanClipTimer = null
+  }
+  if (lanClipEl) lanClipEl.classList.remove('dshwv-lanclip-open')
+}
+
+function lanClipFetchItem(id) {
+  return lanClipRequest('/api/clipboard/item?id=' + encodeURIComponent(String(id))).then(function (data) {
+    if (!data.item || typeof data.item.text !== 'string') throw new Error('这条记录没有文字')
+    return data.item
+  })
+}
+
+function lanClipComposer() {
+  try {
+    var list = document.querySelectorAll(
+      '[data-composer-input], textarea, [contenteditable="true"], [role="textbox"][aria-multiline="true"]',
+    )
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i]
+      if (el.disabled || el.readOnly) continue
+      var r = el.getBoundingClientRect()
+      if (r.width <= 0 || r.height <= 0) continue
+      return el
+    }
+  } catch (err) {}
+  return null
+}
+
+function lanClipInsertComposer(text) {
+  var el = lanClipComposer()
+  if (!el) return false
+  try {
+    el.focus()
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+      var start = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length
+      var end = typeof el.selectionEnd === 'number' ? el.selectionEnd : start
+      if (typeof el.setRangeText === 'function') el.setRangeText(text, start, end, 'end')
+      else el.value = el.value.slice(0, start) + text + el.value.slice(end)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      return true
+    }
+    try {
+      var dt = new DataTransfer()
+      dt.setData('text/plain', text)
+      var ev = new ClipboardEvent('paste', {
+        clipboardData: dt,
+        bubbles: true,
+        cancelable: true,
+      })
+      el.dispatchEvent(ev)
+      return true
+    } catch (err) {}
+    try {
+      return document.execCommand('insertText', false, text)
+    } catch (err) {}
+  } catch (err) {}
+  return false
+}
+
+function lanClipCopyFallback(text) {
+  try {
+    var ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.left = '-9999px'
+    ta.style.top = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    try {
+      ta.setSelectionRange(0, ta.value.length)
+    } catch (err) {}
+    document.execCommand('copy')
+    document.body.removeChild(ta)
+    return true
+  } catch (err) {
+    return false
+  }
+}
+
+function lanClipCopyLocal(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        function () {},
+        function () {
+          lanClipCopyFallback(text)
+        },
+      )
+      return
+    }
+  } catch (err) {}
+  lanClipCopyFallback(text)
+}
+
+function lanClipPasteItem(item) {
+  lanClipSetHint('读取中…')
+  lanClipFetchItem(item.id)
+    .then(function (full) {
+      var text = full.text
+      if (lanClipInsertComposer(text)) {
+        lanClipSetHint('')
+        closeLanClipPanel()
+        try {
+          dshwvToast('已贴到输入框')
+        } catch (err) {}
+      } else {
+        lanClipCopyLocal(text)
+        lanClipSetHint('没找到 DSH 输入框，已复制到本设备剪贴板')
+      }
+    })
+    .catch(function (err) {
+      lanClipSetHint('贴到输入框失败：' + (err && err.message ? err.message : err))
+    })
+}
+
+function lanClipCopyItem(item) {
+  lanClipFetchItem(item.id)
+    .then(function (full) {
+      lanClipCopyLocal(full.text)
+      lanClipSetHint('已复制到本设备剪贴板')
+    })
+    .catch(function (err) {
+      lanClipSetHint('复制失败：' + (err && err.message ? err.message : err))
+    })
+}
+
+function lanClipSendManual() {
+  if (!lanClipInputEl || lanClipSendBusy) return
+  var text = String(lanClipInputEl.value || '')
+  if (!text.trim()) {
+    lanClipSetHint('先在输入框里粘贴文字')
+    return
+  }
+  lanClipSendBusy = true
+  if (lanClipSendBtn) lanClipSendBtn.disabled = true
+  lanClipSetHint('发送中…')
+  lanClipRequest('/api/clipboard/copy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: text, source: 'dsh' }),
+  })
+    .then(function () {
+      lanClipInputEl.value = ''
+      lanClipSetHint('已发送到电脑剪贴板')
+      return lanClipLoad()
+    })
+    .catch(function (err) {
+      lanClipSetHint('发送失败：' + (err && err.message ? err.message : err))
+    })
+    .then(function () {
+      lanClipSendBusy = false
+      if (lanClipSendBtn) lanClipSendBtn.disabled = false
+    })
+}
+
+function lanClipClear() {
+  lanClipRequest('/api/clipboard/clear', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+    .then(function () {
+      lanClipItems = []
+      lanClipRender()
+      lanClipSetHint('历史已清空')
+    })
+    .catch(function (err) {
+      lanClipSetHint('清空失败：' + (err && err.message ? err.message : err))
+    })
+}
+
+// 点击面板外 / Esc 关闭
+document.addEventListener(
+  'pointerdown',
+  function (ev) {
+    if (!lanClipOpen) return
+    try {
+      var t = ev.target
+      if (lanClipEl && t && (t === lanClipEl || (lanClipEl.contains && lanClipEl.contains(t)))) return
+      closeLanClipPanel()
+    } catch (err) {}
+  },
+  true,
+)
+document.addEventListener('keydown', function (ev) {
+  if (ev.key === 'Escape') closeLanClipPanel()
+})
+
+// 在 DSH 页面里 Ctrl+C 复制的文字自动记进局域网剪贴板（手机页面复制时同样触发）
+document.addEventListener(
+  'copy',
+  function (ev) {
+    try {
+      var sel = ''
+      if (window.getSelection) sel = String(window.getSelection())
+      if (!sel || sel.length > 100000) return
+      var t = ev.target
+      if (lanClipEl && t && lanClipEl.contains && lanClipEl.contains(t)) return
+      if (t && t.closest && t.closest('input[type="password"]')) return
+      fetch(lanClipApiBase() + '/api/clipboard/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: sel, source: 'dsh' }),
+        cache: 'no-store',
+      }).catch(function () {})
+    } catch (err) {}
+  },
+  true,
+)
+
 setInterval(function () { pollLastTurn(); pollWaitState() }, 1000)
 }
 // 主界面检测通过（或稍后由 MutationObserver 检测到）后执行挂件初始化；非主界面不启动
