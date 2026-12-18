@@ -1,8 +1,9 @@
 # DSH 小鲸鱼记账挂件（DeepSeek Balance Whale Widget）· OpenCode Go 预设 fork
 
-> **fork 自 [MeteorNOX/DeepSeek-Balance-Whale-Widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)（基于上游 v0.4.3）**。相对上游，这个 fork 只改了两件事：
+> **fork 自 [MeteorNOX/DeepSeek-Balance-Whale-Widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)（基于上游 v0.4.3）**。相对上游，这个 fork 改了三件事：
 > - 全新安装（还没有 `.dshw-api.json` / `.dshw-bubble.json`）时自动写入 **OpenCode Go** 模型和首次点击气泡，右下角鲸鱼娘点一下显示 5h / 周 / 月剩余百分比；
-> - OpenCode Go 的 Key 在 DSH 凭据里同时认 `OPENCODE_GO_API_KEY` 和 `OPENCODE_API_KEY`，两者任一即可。
+> - OpenCode Go 的 Key 在 DSH 凭据里同时认 `OPENCODE_GO_API_KEY` 和 `OPENCODE_API_KEY`，两者任一即可；
+> - 默认关闭内置 DeepSeek 钱包的「余额预警」（免得 OpenCode Go 还有余量却弹出 DS 余额不足）；需要可在「小鲸鱼记账 → DeepSeek → 设置」里重新打开。
 >
 > 其余功能、素材、许可与致谢均来自上游；本 fork 没有发布 npm 包（npm 的 `dsh-whale-widget` 仍是上游原版）。
 
@@ -20,6 +21,7 @@ dsh plugin --profile web add github:feudal1/dsh-whale-opencode-go
 装完重启 `dsh web`，刷新页面。右下角会有一只鲸鱼娘，点一下泡泡显示 **OpenCode Go：剩余 5h xx% · 周 xx% · 月 xx%**。
 
 - **Key**：只要 DSH 凭据里有 `OPENCODE_GO_API_KEY` 或 `OPENCODE_API_KEY`，本 fork 会自动复用（两者都认）。没有的话在插件面板里「模型 → OpenCode Go → 密钥 / 接口」填写，或在 DSH 里配置好 OpenCode Go provider。
+- **不会误报 DS 余额不足**：本 fork 默认关闭内置 DeepSeek 钱包的余额预警；要监控 DS 钱包余额可在「小鲸鱼记账 → DeepSeek → 设置」里打开。
 - **首次启动**：没有任何旧的 `.dshw-api.json` / `.dshw-bubble.json` 时，会自动写入 `~/.dsh/.dshw-api.json`（OpenCode Go 模型）和 `~/.dsh/.dshw-bubble.json`（剩余额度气泡）。
 - **已有旧配置**：不会被覆盖。想给旧安装也套上 OpenCode Go 预设，在仓库目录运行：
   ```powershell
