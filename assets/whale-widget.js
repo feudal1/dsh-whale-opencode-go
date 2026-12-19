@@ -22343,6 +22343,10 @@ var lanClipTimer = null
 var lanClipOpen = false
 var lanClipItems = []
 var lanClipSendBusy = false
+var lanClipImageSrc = {}
+var lanClipImagePending = {}
+var lanClipImageFailed = {}
+var lanClipSig = null
 
 function lanClipApiBase() {
   try {
@@ -22391,8 +22395,15 @@ function lanClipEnsureStyle() {
     '.dshwv-lanclip-hint{padding:4px 10px 0;font-size:11px;color:#b45309;overflow-wrap:anywhere;flex:0 0 auto}',
     '.dshwv-lanclip-list{flex:1 1 auto;min-height:0;overflow-y:auto;padding:6px 8px 8px;display:flex;flex-direction:column;gap:4px}',
     '.dshwv-lanclip-row{display:flex;gap:4px;flex:0 0 auto;min-height:30px}',
+    '.dshwv-lanclip-row--image{min-height:46px}',
+    '.dshwv-lanclip-actions{display:flex;gap:3px;flex:0 0 auto}',
+    '.dshwv-lanclip-actions .dshwv-lanclip-copy{padding:0 7px}',
     '.dshwv-lanclip-main{appearance:none;flex:1;min-width:0;border:1px solid rgba(32,49,112,.18);background:rgba(32,49,112,.04);border-radius:7px;padding:4px 7px;text-align:left;font:inherit;font-size:12px;line-height:1.35;color:#1f2b4d;cursor:pointer;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;word-break:break-word}',
     '.dshwv-lanclip-main:hover{background:rgba(44,97,201,.12);border-color:rgba(44,97,201,.4)}',
+    '.dshwv-lanclip-main--image{display:flex;align-items:center;gap:7px;padding:4px 6px;-webkit-line-clamp:unset}',
+    '.dshwv-lanclip-thumb{flex:0 0 auto;display:block;width:54px;height:54px;object-fit:cover;border-radius:6px;border:1px solid rgba(32,49,112,.12);background:rgba(32,49,112,.08)}',
+    '.dshwv-lanclip-thumb--empty{display:flex;align-items:center;justify-content:center;font-size:10px;color:#6b7694;text-align:center}',
+    '.dshwv-lanclip-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}',
     '.dshwv-lanclip-copy{appearance:none;flex:0 0 auto;border:1px solid rgba(32,49,112,.22);background:#fff;border-radius:7px;padding:0 8px;font:inherit;font-size:11px;color:#203170;cursor:pointer;white-space:nowrap}',
     '.dshwv-lanclip-copy:hover{background:rgba(32,49,112,.08)}',
     '.dshwv-lanclip-main:disabled,.dshwv-lanclip-copy:disabled{opacity:.5;cursor:default}',
@@ -22407,6 +22418,26 @@ function lanClipSetHint(text) {
   lanClipHintEl.style.display = text ? '' : 'none'
 }
 
+function lanClipEnsureImage(item) {
+  var id = item && item.id
+  if (id == null) return
+  if (lanClipImageSrc[id] || lanClipImagePending[id] || lanClipImageFailed[id]) return
+  lanClipImagePending[id] = true
+  lanClipRequest('/api/clipboard/item?id=' + encodeURIComponent(String(id)))
+    .then(function (data) {
+      var full = data && data.item
+      if (full && typeof full.src === 'string' && full.src) lanClipImageSrc[id] = full.src
+      else lanClipImageFailed[id] = true
+    })
+    .catch(function () {
+      lanClipImageFailed[id] = true
+    })
+    .then(function () {
+      lanClipImagePending[id] = false
+      if (lanClipOpen) lanClipRender()
+    })
+}
+
 function lanClipRender() {
   var list = lanClipListEl
   if (!list) return
@@ -22414,44 +22445,97 @@ function lanClipRender() {
   if (!lanClipItems.length) {
     var empty = document.createElement('div')
     empty.className = 'dshwv-lanclip-empty'
-    empty.textContent = '还没有文字。电脑上复制，或在上面输入后点「发送」，就会出现在这里。'
+    empty.textContent = '还没有文字或图片。电脑上复制，或在上面输入/粘贴后点「发送」，就会出现在这里。'
     list.appendChild(empty)
     return
   }
   for (var i = 0; i < lanClipItems.length; i++) {
     ;(function (item) {
+      var isImage = item.kind === 'image'
       var row = document.createElement('div')
-      row.className = 'dshwv-lanclip-row'
+      row.className = 'dshwv-lanclip-row' + (isImage ? ' dshwv-lanclip-row--image' : '')
       var main = document.createElement('button')
       main.type = 'button'
-      main.className = 'dshwv-lanclip-main'
-      main.textContent = item.preview || '（空白文字）'
-      main.title = (item.chars || 0) + ' 字 · 点一下贴到 DSH 输入框'
-      main.addEventListener('click', function (e) {
-        e.stopPropagation()
-        lanClipPasteItem(item)
-      })
+      main.className = 'dshwv-lanclip-main' + (isImage ? ' dshwv-lanclip-main--image' : '')
+      if (isImage) {
+        var src = lanClipImageSrc[item.id]
+        if (src) {
+          var img = document.createElement('img')
+          img.className = 'dshwv-lanclip-thumb'
+          img.src = src
+          img.alt = ''
+          img.draggable = false
+          main.appendChild(img)
+        } else {
+          var ph = document.createElement('span')
+          ph.className = 'dshwv-lanclip-thumb dshwv-lanclip-thumb--empty'
+          ph.textContent = lanClipImageFailed[item.id] ? '读取失败' : '读取中…'
+          main.appendChild(ph)
+          if (!lanClipImageFailed[item.id]) lanClipEnsureImage(item)
+        }
+        var nameEl = document.createElement('span')
+        nameEl.className = 'dshwv-lanclip-name'
+        nameEl.textContent = item.name || '图片'
+        main.appendChild(nameEl)
+        main.title = (item.name || '图片') + ' · 点一下复制图片到本设备剪贴板'
+        main.addEventListener('click', function (e) {
+          e.stopPropagation()
+          lanClipCopyImageItem(item)
+        })
+      } else {
+        main.textContent = item.preview || '（空白文字）'
+        main.title = (item.chars || 0) + ' 字 · 点一下贴到 DSH 输入框'
+        main.addEventListener('click', function (e) {
+          e.stopPropagation()
+          lanClipPasteItem(item)
+        })
+      }
+      var actions = document.createElement('div')
+      actions.className = 'dshwv-lanclip-actions'
       var copy = document.createElement('button')
       copy.type = 'button'
       copy.className = 'dshwv-lanclip-copy'
       copy.textContent = '复制'
-      copy.title = '复制到本设备剪贴板'
+      copy.title = isImage ? '复制图片到本设备剪贴板' : '复制到本设备剪贴板'
       copy.addEventListener('click', function (e) {
         e.stopPropagation()
-        lanClipCopyItem(item)
+        if (isImage) lanClipCopyImageItem(item)
+        else lanClipCopyItem(item)
       })
+      actions.appendChild(copy)
+      if (isImage) {
+        var save = document.createElement('button')
+        save.type = 'button'
+        save.className = 'dshwv-lanclip-copy'
+        save.textContent = '保存'
+        save.title = '保存图片到本设备（下载）'
+        save.addEventListener('click', function (e) {
+          e.stopPropagation()
+          lanClipSaveImageItem(item)
+        })
+        actions.appendChild(save)
+      }
       row.appendChild(main)
-      row.appendChild(copy)
+      row.appendChild(actions)
       list.appendChild(row)
     })(lanClipItems[i])
   }
 }
 
 function lanClipLoad() {
-  return lanClipRequest('/api/clipboard/history')
+  return lanClipRequest('/api/clipboard/history?all=1')
     .then(function (data) {
-      lanClipItems = Array.isArray(data.items) ? data.items : []
-      lanClipRender()
+      var next = Array.isArray(data.items) ? data.items : []
+      var sig = next
+        .map(function (x) {
+          return [x.id, x.at || 0, x.kind || 'text', x.name || '', x.preview || ''].join(':')
+        })
+        .join('|')
+      lanClipItems = next
+      if (sig !== lanClipSig) {
+        lanClipSig = sig
+        lanClipRender()
+      }
       if (lanClipHintEl && /没连上|失败/.test(lanClipHintEl.textContent || '')) lanClipSetHint('')
     })
     .catch(function (err) {
@@ -22571,6 +22655,9 @@ function openLanClipPanel() {
   lanClipOpen = true
   lanClipEl.classList.add('dshwv-lanclip-open')
   lanClipSetHint('')
+  // 重新打开时允许之前读取失败的图片再试一次，并强制按最新历史重绘
+  lanClipImageFailed = {}
+  lanClipSig = null
   lanClipLoad()
   if (lanClipTimer) clearInterval(lanClipTimer)
   lanClipTimer = setInterval(function () {
@@ -22590,7 +22677,7 @@ function closeLanClipPanel() {
 
 function lanClipFetchItem(id) {
   return lanClipRequest('/api/clipboard/item?id=' + encodeURIComponent(String(id))).then(function (data) {
-    if (!data.item || typeof data.item.text !== 'string') throw new Error('这条记录没有文字')
+    if (!data.item) throw new Error('这条记录不存在')
     return data.item
   })
 }
@@ -22678,10 +22765,105 @@ function lanClipCopyLocal(text) {
   lanClipCopyFallback(text)
 }
 
+function lanClipDataUrlToBlob(src) {
+  try {
+    var m = /^data:([^;]+);base64,(.*)$/s.exec(String(src || ''))
+    if (!m) return null
+    var bin = atob(m[2])
+    var bytes = new Uint8Array(bin.length)
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    return new Blob([bytes], { type: m[1] || 'image/png' })
+  } catch (err) {
+    return null
+  }
+}
+
+function lanClipGetImageSrc(item) {
+  var cached = item && lanClipImageSrc[item.id]
+  if (cached) return Promise.resolve(cached)
+  return lanClipFetchItem(item.id).then(function (full) {
+    if (typeof full.src !== 'string' || !full.src) throw new Error('这条记录没有图片')
+    lanClipImageSrc[item.id] = full.src
+    return full.src
+  })
+}
+
+function lanClipCopyLocalImage(src) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem !== 'undefined') {
+      var blob = lanClipDataUrlToBlob(src)
+      if (!blob) return Promise.resolve(false)
+      var payload = {}
+      payload[blob.type || 'image/png'] = blob
+      return navigator.clipboard.write([new ClipboardItem(payload)]).then(
+        function () {
+          return true
+        },
+        function () {
+          return false
+        },
+      )
+    }
+  } catch (err) {}
+  return Promise.resolve(false)
+}
+
+function lanClipCopyImageItem(item) {
+  lanClipSetHint('读取图片…')
+  lanClipGetImageSrc(item)
+    .then(function (src) {
+      return lanClipCopyLocalImage(src).then(function (ok) {
+        if (ok) {
+          lanClipSetHint('已复制图片到本设备剪贴板')
+          try {
+            dshwvToast('已复制图片')
+          } catch (err) {}
+        } else {
+          lanClipSetHint('当前浏览器不允许写图片剪贴板，可点「保存」下载')
+        }
+      })
+    })
+    .catch(function (err) {
+      lanClipSetHint('复制图片失败：' + (err && err.message ? err.message : err))
+    })
+}
+
+function lanClipImageFileName(item, blob) {
+  var name = String((item && item.name) || '')
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '_')
+  if (name) return name
+  return blob && /jpeg/i.test(blob.type || '') ? 'clipboard.jpg' : 'clipboard.png'
+}
+
+function lanClipSaveImageItem(item) {
+  lanClipSetHint('读取图片…')
+  lanClipGetImageSrc(item)
+    .then(function (src) {
+      var blob = lanClipDataUrlToBlob(src)
+      if (!blob) throw new Error('图片数据无效')
+      var url = URL.createObjectURL(blob)
+      var a = document.createElement('a')
+      a.href = url
+      a.download = lanClipImageFileName(item, blob)
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(function () {
+        URL.revokeObjectURL(url)
+      }, 4000)
+      lanClipSetHint('已保存图片：' + a.download)
+    })
+    .catch(function (err) {
+      lanClipSetHint('保存图片失败：' + (err && err.message ? err.message : err))
+    })
+}
+
 function lanClipPasteItem(item) {
   lanClipSetHint('读取中…')
   lanClipFetchItem(item.id)
     .then(function (full) {
+      if (typeof full.text !== 'string') throw new Error('这条记录没有文字')
       var text = full.text
       if (lanClipInsertComposer(text)) {
         lanClipSetHint('')
@@ -22702,6 +22884,7 @@ function lanClipPasteItem(item) {
 function lanClipCopyItem(item) {
   lanClipFetchItem(item.id)
     .then(function (full) {
+      if (typeof full.text !== 'string') throw new Error('这条记录没有文字')
       lanClipCopyLocal(full.text)
       lanClipSetHint('已复制到本设备剪贴板')
     })
@@ -22747,6 +22930,7 @@ function lanClipClear() {
   })
     .then(function () {
       lanClipItems = []
+      lanClipSig = ''
       lanClipRender()
       lanClipSetHint('历史已清空')
     })
