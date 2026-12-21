@@ -1369,11 +1369,27 @@ notifyBtn.type = 'button'
 notifyBtn.className = 'dshwv-notify-btn'
 notifyBtn.title = '消息（暂无）'
 notifyBtn.setAttribute('aria-label', '消息')
-notifyBtn.innerHTML =
-  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">' +
-  '<path d="M12 3a6 6 0 0 0-6 6v3.2l-1.6 3.2A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.6L18 12.2V9a6 6 0 0 0-6-6Zm0 18a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 21Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>' +
-  '</svg>' +
-  '<span class="dshwv-notify-badge" style="display:none"></span>'
+var notifyBellSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+notifyBellSvg.setAttribute('viewBox', '0 0 24 24')
+notifyBellSvg.setAttribute('width', '16')
+notifyBellSvg.setAttribute('height', '16')
+notifyBellSvg.setAttribute('aria-hidden', 'true')
+notifyBellSvg.setAttribute('focusable', 'false')
+var notifyBellPath = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+notifyBellPath.setAttribute(
+  'd',
+  'M12 3a6 6 0 0 0-6 6v3.2l-1.6 3.2A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.6L18 12.2V9a6 6 0 0 0-6-6Zm0 18a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 21Z',
+)
+notifyBellPath.setAttribute('fill', 'none')
+notifyBellPath.setAttribute('stroke', 'currentColor')
+notifyBellPath.setAttribute('stroke-width', '1.7')
+notifyBellPath.setAttribute('stroke-linejoin', 'round')
+notifyBellSvg.appendChild(notifyBellPath)
+var notifyBadgeEl = document.createElement('span')
+notifyBadgeEl.className = 'dshwv-notify-badge'
+notifyBadgeEl.style.display = 'none'
+notifyBtn.appendChild(notifyBellSvg)
+notifyBtn.appendChild(notifyBadgeEl)
 notifyBtn.addEventListener('click', function (e) {
   e.stopPropagation()
   toggleNotifyPanel()
