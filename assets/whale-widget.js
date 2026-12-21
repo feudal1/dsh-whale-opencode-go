@@ -655,6 +655,14 @@ var css = [
   '.dshwv-menu-btn span{display:block;width:14px;height:2px;background:#fff;border-radius:1px}',
   '.dshwv-menu-btn:hover{background:#203170}',
   '.dshwv-menu-btn-hidden{visibility:hidden;pointer-events:none}',
+  // 桌宠消息按钮（铃铛+未读数）：与桌面桌宠一致，未读时带红色角标，点击弹消息面板
+  '.dshwv-notify-btn{position:absolute;top:calc(40.55% + 34px);right:4px;width:26px;height:26px;border:none;border-radius:6px;background:rgba(32,49,112,.85);cursor:pointer;pointer-events:auto;display:flex;align-items:center;justify-content:center;padding:0;z-index:2;opacity:0;transition:opacity .15s ease}',
+  '.dshwv-notify-btn.dshwv-notify-btn-visible{opacity:1}',
+  '.dshwv-notify-btn:hover{background:#203170}',
+  '.dshwv-notify-btn svg{display:block;width:16px;height:16px}',
+  // 鲸鱼在左边时整个 root 会 scaleX(-1) 翻转，按钮反向翻转回来免得角标数字倒着
+  '.dshwv-root.dshwv-left .dshwv-notify-btn{transform:scaleX(-1)}',
+  '.dshwv-notify-badge{position:absolute;top:-6px;right:-6px;min-width:15px;height:15px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:#e23b3b;color:#fff;font-size:10px;line-height:15px;text-align:center;font-weight:700;pointer-events:none}',
   '.dshwv-menu{position:fixed;min-width:196px;max-width:min(340px,calc(100vw - 24px));box-sizing:border-box;background:rgba(255,255,255,.92);border:1px solid rgba(32,49,112,.35);border-radius:10px;padding:10px 12px 0;opacity:0;transform:scale(.96) translateY(10px);transform-origin:top right;transition:opacity .22s ease,transform .22s cubic-bezier(.34,1.3,.6,1);pointer-events:none;z-index:10000;box-shadow:0 6px 18px rgba(0,0,0,.18);color-scheme:light}',
   '.dshwv-menu.dshwv-menu-open{opacity:1;transform:scale(1) translateY(0);pointer-events:auto}',
   '.dshwv-menu-row{display:flex;align-items:center;gap:8px;margin:5px 0;color:#203170;font-size:12px;white-space:nowrap}',
@@ -1354,6 +1362,22 @@ menuBtn.className = 'dshwv-menu-btn'
 menuBtn.title = '菜单'
 menuBtn.innerHTML = '<span></span><span></span><span></span>'
 menuBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleMenu() })
+
+// 桌宠消息按钮：铃铛 + 未读角标，点开列出 chat-proxy /api/taskbar-notify 的消息队列
+var notifyBtn = document.createElement('button')
+notifyBtn.type = 'button'
+notifyBtn.className = 'dshwv-notify-btn'
+notifyBtn.title = '消息（暂无）'
+notifyBtn.setAttribute('aria-label', '消息')
+notifyBtn.innerHTML =
+  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">' +
+  '<path d="M12 3a6 6 0 0 0-6 6v3.2l-1.6 3.2A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.6L18 12.2V9a6 6 0 0 0-6-6Zm0 18a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 21Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>' +
+  '</svg>' +
+  '<span class="dshwv-notify-badge" style="display:none"></span>'
+notifyBtn.addEventListener('click', function (e) {
+  e.stopPropagation()
+  toggleNotifyPanel()
+})
 
 var menuBox = document.createElement('div')
 menuBox.className = 'dshwv-menu'
@@ -13949,6 +13973,7 @@ body.appendChild(img)
 body.appendChild(bubbleBox)
 root.appendChild(body)
 root.appendChild(menuBtn)
+root.appendChild(notifyBtn)
 dshwBodyAppend(root)
 dshwBodyAppend(menuBox)
 
@@ -19892,7 +19917,7 @@ function toggleMenu() {
   // v865（issue #237 后半）：打开菜单时补读一次 size 配置（别的端/别的标签改过也能立刻生效）
   try { resyncSizeCfg() } catch (err) {}
   menuOpen = !menuOpen
-  if (menuOpen) positionMenu()
+  if (menuOpen) { try { closeNotifyPanel() } catch (err) {} ; positionMenu() }
   menuBox.classList.toggle('dshwv-menu-open', menuOpen)
   if (menuOpen && !menuBtnHide) menuBtn.classList.add('dshwv-menu-btn-visible')
   // 汉堡按钮关闭菜单时同样复位用量子界面(用量态时滑回主菜单态,
@@ -21695,7 +21720,7 @@ function isWhaleHit(e) {
 }
 function onDocPointerDown(e) {
   if (e.target && e.target.closest) {
-    if (e.target.closest('.dshwv-pop') || e.target.closest('.dshwv-menu-btn')) return
+    if (e.target.closest('.dshwv-pop') || e.target.closest('.dshwv-menu-btn') || e.target.closest('.dshwv-notify-btn') || e.target.closest('.dshwv-notifypanel')) return
     // 点击在面板/弹窗内部：交给面板自身逻辑处理
     if (e.target.closest('.dshwv-rolelist') || e.target.closest('.dshwv-audiolist') ||
         e.target.closest('.dshwv-cropmask') || e.target.closest('.dshwv-confirmmask') ||
@@ -21760,7 +21785,7 @@ function onDocClickStopper(e) {
   // 自定义角色是不透明正方形图时，这些元素位于非透明像素上，
   // 若不豁免会被 isWhaleHit 判定命中而吞掉 click，导致点不动按钮/气泡。
   if (e.target && e.target.closest) {
-    if (e.target.closest('.dshwv-pop') || e.target.closest('.dshwv-menu') || e.target.closest('.dshwv-menu-btn') ||
+    if (e.target.closest('.dshwv-pop') || e.target.closest('.dshwv-menu') || e.target.closest('.dshwv-menu-btn') || e.target.closest('.dshwv-notify-btn') || e.target.closest('.dshwv-notifypanel') ||
         e.target.closest('.dshwv-rolelist') || e.target.closest('.dshwv-cropmask') || e.target.closest('.dshwv-confirmmask') ||
         e.target.closest('.dshwv-audiolist') || e.target.closest('.dshwv-audiomask') ||
         e.target.closest('.dshwv-snapmask') || e.target.closest('.dshwv-bubmask') || e.target.closest('.dshwv-framemask') || e.target.closest('.dshwv-qedit') || e.target.closest('.dshwv-usagepanel') || e.target.closest('.dshwv-usage-mask') ||
@@ -21781,7 +21806,7 @@ function onDocContextMenu(e) {
       return
     }
     if (e.target && e.target.closest) {
-      if (e.target.closest('.dshwv-pop') || e.target.closest('.dshwv-menu') || e.target.closest('.dshwv-menu-btn') ||
+      if (e.target.closest('.dshwv-pop') || e.target.closest('.dshwv-menu') || e.target.closest('.dshwv-menu-btn') || e.target.closest('.dshwv-notify-btn') || e.target.closest('.dshwv-notifypanel') ||
           e.target.closest('.dshwv-rolelist') || e.target.closest('.dshwv-audiolist') || e.target.closest('.dshwv-cropmask') ||
           e.target.closest('.dshwv-confirmmask') || e.target.closest('.dshwv-audiomask') || e.target.closest('.dshwv-snapmask') ||
           e.target.closest('.dshwv-bubmask') || e.target.closest('.dshwv-framemask') || e.target.closest('.dshwv-qedit') || e.target.closest('.dshwv-usagepanel') || e.target.closest('.dshwv-usage-mask') ||
@@ -21805,6 +21830,7 @@ document.addEventListener('contextmenu', onDocContextMenu, true)
 function widgetUiHit(target) {
   if (!target || !target.closest) return false
   return !!(target.closest('.dshwv-pop') || target.closest('.dshwv-menu') || target.closest('.dshwv-menu-btn') ||
+    target.closest('.dshwv-notify-btn') || target.closest('.dshwv-notifypanel') ||
     target.closest('.dshwv-rolelist') || target.closest('.dshwv-audiolist') || target.closest('.dshwv-cropmask') ||
     target.closest('.dshwv-confirmmask') || target.closest('.dshwv-audiomask') || target.closest('.dshwv-snapmask') ||
     target.closest('.dshwv-bubmask') || target.closest('.dshwv-framemask') || target.closest('.dshwv-qedit') || target.closest('.dshwv-usagepanel') ||
@@ -21946,9 +21972,11 @@ function onDocPointerMoveCursor(e) {
   }
   var el = null
   try { el = document.elementFromPoint(e.clientX, e.clientY) } catch (err) {}
-  if (el && el.closest && (el.closest('.dshwv-pop') || el.closest('.dshwv-menu') || el.closest('.dshwv-menu-btn') || el.closest('.dshwv-rolelist') || el.closest('.dshwv-cropmask') || el.closest('.dshwv-confirmmask') || el.closest('.dshwv-audiolist') || el.closest('.dshwv-audiomask') || el.closest('.dshwv-snapmask') || el.closest('.dshwv-bubmask') || el.closest('.dshwv-framemask') || el.closest('.dshwv-qedit') || el.closest('.dshwv-usagepanel') || el.closest('.dshwv-usage-mask') || el.closest('.dshwv-resmask') || el.closest('.dshwv-custmenu') || el.closest('.dshwv-custbtn'))) {
+  if (el && el.closest && (el.closest('.dshwv-pop') || el.closest('.dshwv-menu') || el.closest('.dshwv-menu-btn') || el.closest('.dshwv-notify-btn') || el.closest('.dshwv-notifypanel') || el.closest('.dshwv-rolelist') || el.closest('.dshwv-cropmask') || el.closest('.dshwv-confirmmask') || el.closest('.dshwv-audiolist') || el.closest('.dshwv-audiomask') || el.closest('.dshwv-snapmask') || el.closest('.dshwv-bubmask') || el.closest('.dshwv-framemask') || el.closest('.dshwv-qedit') || el.closest('.dshwv-usagepanel') || el.closest('.dshwv-usage-mask') || el.closest('.dshwv-resmask') || el.closest('.dshwv-custmenu') || el.closest('.dshwv-custbtn'))) {
     setWidgetCursor('')
     if (!menuBtnHide) menuBtn.classList.add('dshwv-menu-btn-visible')
+    notifyHover = true
+    notifyBtn.classList.add('dshwv-notify-btn-visible')
     return
   }
   var over = isWhaleHit(e)
@@ -21956,6 +21984,8 @@ function onDocPointerMoveCursor(e) {
   // 触屏上必须把 dshwvTouchUI() 也当作"该显示"：拖动鲸鱼时 pointermove 的 over 为 false，
   // 否则这一次 toggle 会把常显状态撤掉（issue #91 缺陷2 修完又被自己抹掉）。
   if (!menuBtnHide) menuBtn.classList.toggle('dshwv-menu-btn-visible', over || menuOpen || dshwvTouchUI())
+  notifyHover = over
+  notifyBtn.classList.toggle('dshwv-notify-btn-visible', over || menuOpen || notifyOpen || dshwvTouchUI() || (notifyItems && notifyItems.length > 0))
 }
 document.addEventListener('pointermove', onDocPointerMoveCursor, true)
 // 启动即应用一次菜单按钮可见性：触屏上 ☰ 常显（issue #91 缺陷2）。
@@ -22977,6 +23007,395 @@ document.addEventListener(
   },
   true,
 )
+
+// ===== 桌宠消息按钮（与桌面桌宠共用 chat-proxy 8787 的 /api/taskbar-notify）=====
+// 桌宠（taskbar-host）的铃铛按钮读的就是这个队列：打印完成、B 站消息、待办、
+// Epic 免费游戏等外部事件都投在这里。DSH 小鲸鱼上给同一个铃铛 + 未读角标，
+// 点开能看列表、点一条消一条、全部清除；带 url/path 的条目还能领取/打开文件。
+var NOTIFY_PORT = 8787
+var notifyEl = null
+var notifyListEl = null
+var notifyHintEl = null
+var notifyTitleEl = null
+var notifyClearBtn = null
+var notifyOpen = false
+var notifyItems = []
+var notifySig = null
+var notifyLoading = false
+var notifyHover = false
+
+function notifyApiBase() {
+  try {
+    if (window.__DSH_PET_NOTIFY_BASE__) {
+      return String(window.__DSH_PET_NOTIFY_BASE__).replace(/\/+$/, '')
+    }
+    if (window.__DSH_LAN_CLIPBOARD_BASE__) {
+      return String(window.__DSH_LAN_CLIPBOARD_BASE__).replace(/\/+$/, '')
+    }
+    return window.location.protocol + '//' + window.location.hostname + ':' + NOTIFY_PORT
+  } catch (err) {
+    return 'http://127.0.0.1:' + NOTIFY_PORT
+  }
+}
+
+function notifyRequest(path, opts) {
+  var options = opts || {}
+  if (!options.cache) options.cache = 'no-store'
+  return fetch(notifyApiBase() + path, options).then(function (res) {
+    return res
+      .json()
+      .catch(function () {
+        return {}
+      })
+      .then(function (data) {
+        if (!res.ok || (data && data.ok === false)) {
+          throw new Error((data && data.error) || 'HTTP ' + res.status)
+        }
+        return data || {}
+      })
+  })
+}
+
+function notifyEnsureStyle() {
+  if (document.getElementById('dshwv-notifypanel-style')) return
+  var st = document.createElement('style')
+  st.id = 'dshwv-notifypanel-style'
+  st.textContent = [
+    '.dshwv-notifypanel{position:fixed;z-index:26031;display:none;flex-direction:column;width:min(340px,calc(100vw - 16px));max-height:min(70vh,460px);box-sizing:border-box;background:rgba(255,255,255,.97);border:1px solid rgba(32,49,112,.35);border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.28);color:#203170;font-family:"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;overflow:hidden}',
+    '.dshwv-notifypanel.dshwv-notifypanel-open{display:flex}',
+    '.dshwv-notifypanel-head{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid rgba(32,49,112,.14);flex:0 0 auto}',
+    '.dshwv-notifypanel-title{flex:1;min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.dshwv-notifypanel-head button{appearance:none;border:1px solid rgba(32,49,112,.25);background:#fff;color:#203170;border-radius:6px;padding:2px 7px;font-size:11px;cursor:pointer;white-space:nowrap}',
+    '.dshwv-notifypanel-head button:hover{background:rgba(32,49,112,.08)}',
+    '.dshwv-notifypanel-hint{padding:4px 10px 0;font-size:11px;color:#b45309;overflow-wrap:anywhere;flex:0 0 auto}',
+    '.dshwv-notifypanel-list{flex:1 1 auto;min-height:0;overflow-y:auto;padding:6px 8px 8px;display:flex;flex-direction:column;gap:4px}',
+    '.dshwv-notifypanel-row{display:flex;gap:4px;flex:0 0 auto;min-height:30px}',
+    '.dshwv-notifypanel-main{appearance:none;flex:1;min-width:0;border:1px solid rgba(32,49,112,.18);background:rgba(32,49,112,.04);border-radius:7px;padding:4px 7px;text-align:left;font:inherit;font-size:12px;line-height:1.35;color:#1f2b4d;cursor:pointer;display:flex;align-items:center;gap:6px}',
+    '.dshwv-notifypanel-main:hover{background:rgba(44,97,201,.12);border-color:rgba(44,97,201,.4)}',
+    '.dshwv-notifypanel-text{flex:1;min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}',
+    '.dshwv-notifypanel-time{flex:0 0 auto;font-size:10px;color:#6b7694;white-space:nowrap}',
+    '.dshwv-notifypanel-action{appearance:none;flex:0 0 auto;border:1px solid rgba(32,49,112,.22);background:#fff;border-radius:7px;padding:0 8px;font:inherit;font-size:11px;color:#203170;cursor:pointer;white-space:nowrap}',
+    '.dshwv-notifypanel-action:hover{background:rgba(32,49,112,.08)}',
+    '.dshwv-notifypanel-empty{padding:14px 8px;text-align:center;color:#6b7694;font-size:12px;line-height:1.5}',
+  ].join('')
+  ;(document.head || document.documentElement).appendChild(st)
+}
+
+function notifySetHint(text) {
+  if (!notifyHintEl) return
+  notifyHintEl.textContent = text || ''
+  notifyHintEl.style.display = text ? '' : 'none'
+}
+
+function notifyTimeText(ts) {
+  try {
+    var d = new Date(Number(ts))
+    if (!isFinite(d.getTime())) return ''
+    return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+  } catch (err) {
+    return ''
+  }
+}
+
+function notifyBadgeUpdate() {
+  try {
+    var n = notifyItems.length
+    var badge = notifyBtn.querySelector('.dshwv-notify-badge')
+    if (badge) {
+      badge.textContent = n > 99 ? '99+' : String(n)
+      badge.style.display = n > 0 ? '' : 'none'
+    }
+    notifyBtn.title = n > 0 ? n + ' 条消息（点开查看）' : '消息（暂无）'
+    notifyBtn.setAttribute('aria-label', n > 0 ? '消息（' + n + ' 条未读）' : '消息')
+    var show = n > 0 || notifyOpen || menuOpen || dshwvTouchUI() || notifyHover
+    notifyBtn.classList.toggle('dshwv-notify-btn-visible', !!show)
+  } catch (err) {}
+}
+
+function notifyRender() {
+  if (!notifyListEl) return
+  var n = notifyItems.length
+  if (notifyTitleEl) notifyTitleEl.textContent = '消息（' + n + '）'
+  if (notifyClearBtn) notifyClearBtn.style.display = n ? '' : 'none'
+  while (notifyListEl.firstChild) notifyListEl.removeChild(notifyListEl.firstChild)
+  if (!n) {
+    var empty = document.createElement('div')
+    empty.className = 'dshwv-notifypanel-empty'
+    empty.textContent = '暂无消息'
+    notifyListEl.appendChild(empty)
+    return
+  }
+  for (var i = 0; i < n; i++) {
+    ;(function (item) {
+      var row = document.createElement('div')
+      row.className = 'dshwv-notifypanel-row'
+      var main = document.createElement('button')
+      main.type = 'button'
+      main.className = 'dshwv-notifypanel-main'
+      main.title = String(item.text || '') + '（点我消除）'
+      var txt = document.createElement('span')
+      txt.className = 'dshwv-notifypanel-text'
+      txt.textContent = String(item.text || '')
+      var time = document.createElement('span')
+      time.className = 'dshwv-notifypanel-time'
+      time.textContent = notifyTimeText(item.ts)
+      main.appendChild(txt)
+      main.appendChild(time)
+      main.addEventListener('click', function (e) {
+        e.stopPropagation()
+        notifyDismiss(item.id)
+      })
+      row.appendChild(main)
+      if (item.url) {
+        var openLink = document.createElement('button')
+        openLink.type = 'button'
+        openLink.className = 'dshwv-notifypanel-action'
+        openLink.textContent = '领取'
+        openLink.title = String(item.url)
+        openLink.addEventListener('click', function (e) {
+          e.stopPropagation()
+          notifyOpenUrl(String(item.url))
+        })
+        row.appendChild(openLink)
+      }
+      if (item.path) {
+        var openFile = document.createElement('button')
+        openFile.type = 'button'
+        openFile.className = 'dshwv-notifypanel-action'
+        openFile.textContent = '打开文件'
+        openFile.title = String(item.path)
+        openFile.addEventListener('click', function (e) {
+          e.stopPropagation()
+          notifyOpenPath(String(item.path))
+        })
+        row.appendChild(openFile)
+      }
+      notifyListEl.appendChild(row)
+    })(notifyItems[i])
+  }
+}
+
+function notifyLoad() {
+  if (notifyLoading) return Promise.resolve()
+  notifyLoading = true
+  return notifyRequest('/api/taskbar-notify')
+    .then(function (data) {
+      notifyLoading = false
+      var next = Array.isArray(data.items) ? data.items : []
+      var sig = next
+        .map(function (x) {
+          return [x.id, x.ts || 0, x.text || '', x.url || '', x.path || ''].join('\u0001')
+        })
+        .join('\u0002')
+      notifyItems = next
+      notifyBadgeUpdate()
+      if (sig !== notifySig) {
+        notifySig = sig
+        notifyRender()
+      }
+      if (notifyHintEl && /没连上|失败/.test(notifyHintEl.textContent || '')) notifySetHint('')
+    })
+    .catch(function (err) {
+      notifyLoading = false
+      notifySetHint('消息服务没连上（' + notifyApiBase() + '）：' + (err && err.message ? err.message : err))
+      notifyBadgeUpdate()
+    })
+}
+
+function notifyEnsurePanel() {
+  if (notifyEl) return notifyEl
+  notifyEnsureStyle()
+  var p = document.createElement('div')
+  p.className = 'dshwv-notifypanel'
+  p.setAttribute('role', 'dialog')
+  p.setAttribute('aria-label', '消息')
+
+  var head = document.createElement('div')
+  head.className = 'dshwv-notifypanel-head'
+  var title = document.createElement('span')
+  title.className = 'dshwv-notifypanel-title'
+  title.textContent = '消息（0）'
+  var clearBtn = document.createElement('button')
+  clearBtn.type = 'button'
+  clearBtn.textContent = '全部清除'
+  clearBtn.title = '清除全部消息（电脑桌宠的铃铛也会一起清掉）'
+  clearBtn.style.display = 'none'
+  clearBtn.addEventListener('click', function (e) {
+    e.stopPropagation()
+    notifyClearAll()
+  })
+  var closeBtn = document.createElement('button')
+  closeBtn.type = 'button'
+  closeBtn.textContent = '×'
+  closeBtn.title = '关闭'
+  closeBtn.addEventListener('click', function (e) {
+    e.stopPropagation()
+    closeNotifyPanel()
+  })
+  head.appendChild(title)
+  head.appendChild(clearBtn)
+  head.appendChild(closeBtn)
+  p.appendChild(head)
+
+  var hint = document.createElement('div')
+  hint.className = 'dshwv-notifypanel-hint'
+  hint.style.display = 'none'
+  p.appendChild(hint)
+
+  var list = document.createElement('div')
+  list.className = 'dshwv-notifypanel-list'
+  p.appendChild(list)
+
+  p.addEventListener('pointerdown', function (e) {
+    e.stopPropagation()
+  })
+  p.addEventListener('click', function (e) {
+    e.stopPropagation()
+  })
+
+  dshwBodyAppend(p)
+  notifyEl = p
+  notifyListEl = list
+  notifyHintEl = hint
+  notifyTitleEl = title
+  notifyClearBtn = clearBtn
+  return p
+}
+
+function notifyPosition() {
+  try {
+    var p = notifyEnsurePanel()
+    var r = root.getBoundingClientRect()
+    var vp = viewport()
+    var w = Math.min(340, Math.max(220, vp.w - 16))
+    p.style.width = w + 'px'
+    var onLeft = r.left + r.width / 2 < vp.w / 2
+    if (onLeft) {
+      p.style.left = Math.max(8, Math.min(r.left, vp.w - w - 8)) + 'px'
+      p.style.right = 'auto'
+    } else {
+      p.style.right = Math.max(8, Math.min(vp.w - r.right, vp.w - w - 8)) + 'px'
+      p.style.left = 'auto'
+    }
+    var bottomGap = Math.max(8, vp.h - r.top + 8)
+    p.style.bottom = bottomGap + 'px'
+    p.style.maxHeight = Math.max(220, Math.min(460, vp.h - bottomGap - 12)) + 'px'
+  } catch (err) {}
+}
+
+function openNotifyPanel() {
+  try {
+    if (menuOpen) closeMenu()
+  } catch (err) {}
+  notifyEnsurePanel()
+  notifyPosition()
+  notifyOpen = true
+  notifyEl.classList.add('dshwv-notifypanel-open')
+  notifySetHint('')
+  notifyBtn.classList.add('dshwv-notify-btn-visible')
+  notifyRender()
+  notifyLoad()
+}
+
+function closeNotifyPanel() {
+  notifyOpen = false
+  if (notifyEl) notifyEl.classList.remove('dshwv-notifypanel-open')
+  try {
+    notifyBadgeUpdate()
+  } catch (err) {}
+}
+
+function toggleNotifyPanel() {
+  if (notifyOpen) closeNotifyPanel()
+  else openNotifyPanel()
+}
+
+function notifyDismiss(id) {
+  var text = String(id)
+  notifyItems = notifyItems.filter(function (x) {
+    return String(x.id) !== text
+  })
+  notifyBadgeUpdate()
+  notifyRender()
+  notifyRequest('/api/taskbar-notify?id=' + encodeURIComponent(text), { method: 'DELETE' })
+    .then(function () {
+      notifyLoad()
+    })
+    .catch(function (err) {
+      notifySetHint('消除失败：' + (err && err.message ? err.message : err))
+      notifyLoad()
+    })
+}
+
+function notifyClearAll() {
+  notifyRequest('/api/taskbar-notify', { method: 'DELETE' })
+    .then(function () {
+      notifyItems = []
+      notifySig = ''
+      notifyBadgeUpdate()
+      notifyRender()
+      notifySetHint('')
+    })
+    .catch(function (err) {
+      notifySetHint('清除失败：' + (err && err.message ? err.message : err))
+    })
+}
+
+function notifyOpenUrl(url) {
+  try {
+    var w = window.open(url, '_blank')
+    if (w) {
+      try {
+        w.opener = null
+      } catch (err) {}
+    } else {
+      notifySetHint('浏览器拦了新窗口，请手动打开：' + url)
+    }
+  } catch (err) {
+    notifySetHint('打开链接失败：' + (err && err.message ? err.message : err))
+  }
+}
+
+function notifyOpenPath(path) {
+  notifySetHint('打开文件…')
+  notifyRequest('/api/open-path', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: path }),
+  })
+    .then(function () {
+      notifySetHint('')
+    })
+    .catch(function (err) {
+      notifySetHint('打开文件失败：' + (err && err.message ? err.message : err))
+    })
+}
+
+// 点击消息面板/铃铛以外的地方、或按 Esc 关闭
+document.addEventListener(
+  'pointerdown',
+  function (ev) {
+    if (!notifyOpen) return
+    try {
+      var t = ev.target
+      if (notifyEl && t && (t === notifyEl || (notifyEl.contains && notifyEl.contains(t)))) return
+      if (notifyBtn && t && (t === notifyBtn || (notifyBtn.contains && notifyBtn.contains(t)))) return
+      closeNotifyPanel()
+    } catch (err) {}
+  },
+  true,
+)
+document.addEventListener('keydown', function (ev) {
+  if (ev.key === 'Escape') closeNotifyPanel()
+})
+
+try {
+  notifyBadgeUpdate()
+} catch (err) {}
+void notifyLoad()
+setInterval(function () {
+  if (!document.hidden) notifyLoad()
+}, 5000)
 
 setInterval(function () { pollLastTurn(); pollWaitState() }, 1000)
 }
